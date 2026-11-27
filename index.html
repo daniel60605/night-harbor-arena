@@ -1,26 +1,34 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>夜港擂台</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090e1d;color:#fff;font: bold 16px system-ui;overflow:hidden;overscroll-behavior:none}main{position:relative;width:100dvw;height:100dvh;overflow:hidden;touch-action:none;user-select:none}canvas{width:100%;height:100%;display:block}.hud{position:absolute;inset:max(12px,env(safe-area-inset-top)) max(5%,env(safe-area-inset-right)) auto max(5%,env(safe-area-inset-left));display:grid;grid-template-columns:1fr 58px 1fr;gap:12px;pointer-events:none}.hud section:last-child{text-align:right}.hud strong{text-align:center;font-size:29px;color:#fff4a2}.rail{height:13px;margin-top:4px;background:#210f28;transform:skew(-10deg);border:1px solid #fff7}.rail i{display:block;height:100%;background:linear-gradient(90deg,#1fbcb3,#8dfdd6)}.enemy i{margin-left:auto;background:linear-gradient(90deg,#ff965a,#ff476b)}.meter{height:6px;margin-top:4px}.meter i{background:#ffd36a}.controls{position:absolute;inset:auto max(4%,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(4%,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:end;pointer-events:none}.stick,.actions button{pointer-events:auto;touch-action:none}.stick{position:relative;width:clamp(76px,25vh,118px);aspect-ratio:1;border-radius:50%;border:2px solid #86edea99;background:#0a183cc4;display:grid;place-items:center}.stick span{position:absolute;color:#9bffed;font-size:25px;pointer-events:none}.stick b{width:45%;aspect-ratio:1;border-radius:50%;background:#67eee8;border:4px solid #d1fffa;box-shadow:0 0 16px #41e8d0;pointer-events:none}.actions{display:flex;align-items:end;gap:clamp(5px,2vw,20px)}button{font:inherit;cursor:pointer;color:inherit}.actions button{width:clamp(46px,17vh,74px);aspect-ratio:1;border-radius:50%;border:2px solid #a8b8f6;background:#202c62;box-shadow:0 4px #080d20}.actions button:nth-child(2){background:#713759;transform:translateY(-12px)}.actions button:last-child{background:#362c30;color:#ffe9ac;border-color:#d0a75e}.actions button.ready{background:#95600f;box-shadow:0 0 24px #ffcd5c}.actions button:active{filter:brightness(1.5)}.veil{position:absolute;inset:0;display:grid;place-items:center;background:#080b1b90;text-align:center;padding:12px}.veil[hidden]{display:none}.card{padding:14px 28px 19px;background:#121932ed;border:1px solid #85e9e399;box-shadow:0 10px 40px #0009}.card small{color:#80ede4;letter-spacing:.25em}.card h1{font-size:clamp(34px,11vh,68px);margin:2px 0;color:#fff0b8;line-height:1.1}.card p{font-size:14px;margin:8px 0 14px}.card button{border:0;background:#7df4dc;color:#10182c;padding:9px 23px}.rotate{display:none;color:#a9b8e3;font-size:12px}@media(orientation:portrait){.rotate{display:block}.hud{top:5%}.controls{bottom:9%}.card{padding-inline:14px}}
-</style>
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;-webkit-touch-callout:none}main{position:fixed;inset:0}.guide{margin:8px auto 12px;max-width:420px;color:#b9d6ed;font-size:12px;line-height:1.55}</style>
 <main><canvas aria-label="夜港擂台對戰畫面"></canvas><div class="hud"><section>霧拳<div class="rail"><i id="hp"></i></div><div class="rail meter"><i id="ki"></i></div></section><strong id="time">60</strong><section>赤鉚<div class="rail enemy"><i id="ehp"></i></div><div class="rail meter enemy"><i id="eki"></i></div></section></div>
 <div class="controls"><div class="stick" id="stick" aria-label="搖桿：左右移動，向上跳"><span>‹　　 ›</span><b id="knob"></b></div><div class="actions"><button data-move="punch">出拳</button><button data-move="kick">出腳</button><button data-move="super" id="super">大絕</button></div></div>
-<div class="veil" id="veil"><div class="card"><small>NIGHT HARBOR</small><h1 id="title">夜港擂台</h1><p id="hint">移動靠近對手，命中或挨打都能集氣。</p><button id="start">開始對戰</button><p class="rotate">建議將手機轉成橫向</p></div></div></main>
+<div class="veil" id="veil"><div class="card"><small>NIGHT HARBOR</small><h1 id="title">夜港擂台</h1><p id="hint">移動靠近對手，命中或挨打都能集氣。</p><div class="guide">往後拉：防禦　｜　往前＋拳：衝拳<br>往下＋腳：掃腿　｜　跳起＋腳：飛踢</div><button id="start">開始對戰</button><p class="rotate">建議將手機轉成橫向</p></div></div></main>
 <script>
 const $=s=>document.querySelector(s), c=$('canvas'), ctx=c.getContext('2d');
-const moves={punch:{reach:112,hurt:8,wind:.09,end:.34},kick:{reach:156,hurt:12,wind:.16,end:.53},super:{reach:Infinity,hurt:26,wind:.25,end:.72}};
+const moves={punch:{reach:112,hurt:8,wind:.09,end:.34},kick:{reach:156,hurt:12,wind:.16,end:.53},rush:{reach:135,hurt:11,wind:.13,end:.49},sweep:{reach:171,hurt:13,wind:.19,end:.59},air:{reach:150,hurt:14,wind:.12,end:.49},super:{reach:Infinity,hurt:26,wind:.25,end:.72}};
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
-const fighter=(x,face)=>({x,face,hp:100,ki:0,y:0,vy:0,stun:0,move:null});
+const fighter=(x,face)=>({x,face,hp:100,ki:0,y:0,vy:0,guard:false,stun:0,move:null});
 let p=fighter(332,1),e=fighter(620,-1),running=false,left=60,clock=0,stickX=0,stickY=0,stickId=null,aiWait=0,flash=0,freeze=0,banner='',bannerTime=0,shots=[],sparks=[];
 const keys=new Set();
 const go=()=>{p=fighter(332,1);e=fighter(620,-1);left=60;aiWait=.4;flash=freeze=0;shots=[];sparks=[];running=true;banner='開戰！';bannerTime=.85;$('#veil').hidden=true;};
 $('#start').onclick=go;
+const horizontal=()=>Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))||stickX;
+const down=()=>stickY>.48||keys.has('s')||keys.has('arrowdown');
+const playAttack=type=>attack(p,type==='punch'&&horizontal()*p.face>.5?'rush':type==='kick'&&p.y>12?'air':type==='kick'&&down()?'sweep':type);
+const stage=$('main');
+for(const name of ['touchmove','gesturestart','gesturechange','contextmenu','dragstart']){
+ stage.addEventListener(name,event=>{if(event.cancelable)event.preventDefault();},{passive:false});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){keys.clear();resetStick();}});
 function attack(f,type){
  if(!running||f.move||f.stun>0||(type==='super'&&f.ki<100))return;
  if(type==='super'){f.ki=0;banner=f===p?'霧潮爆裂！':'赤焰衝擊！';bannerTime=.72;flash=.24;}
- f.move={type,t:0,hit:false,face:f.face};
+ f.guard=false;f.move={type,t:0,hit:false,face:f.face};
 }
 const keyboard={j:'punch',k:'kick',l:'super'};
-addEventListener('keydown',ev=>{const k=ev.key.toLowerCase();if(!['arrowleft','arrowright','arrowup','a','d','w',...Object.keys(keyboard)].includes(k))return;ev.preventDefault();keys.add(k);if(!ev.repeat&&keyboard[k])attack(p,keyboard[k]);});
+addEventListener('keydown',ev=>{const k=ev.key.toLowerCase();if(!['arrowleft','arrowright','arrowup','a','d','w','s','arrowdown',...Object.keys(keyboard)].includes(k))return;ev.preventDefault();keys.add(k);if(!ev.repeat&&keyboard[k])playAttack(keyboard[k]);});
 addEventListener('keyup',ev=>keys.delete(ev.key.toLowerCase()));
 addEventListener('blur',()=>{keys.clear();resetStick();});
 function resetStick(){stickId=null;stickX=stickY=0;$('#knob').style.transform='';}
@@ -33,21 +41,28 @@ function steer(ev){
 $('#stick').onpointerdown=ev=>{if(stickId!==null)return;stickId=ev.pointerId;ev.currentTarget.setPointerCapture(stickId);steer(ev);};
 $('#stick').onpointermove=ev=>{if(ev.pointerId===stickId)steer(ev);};
 for(const event of ['pointerup','pointercancel','lostpointercapture'])$('#stick').addEventListener(event,ev=>{if(ev.pointerId===stickId)resetStick();});
-document.querySelectorAll('[data-move]').forEach(b=>{b.onpointerdown=ev=>{ev.preventDefault();attack(p,b.dataset.move);};b.onclick=ev=>{if(ev.detail===0)attack(p,b.dataset.move);};});
+document.querySelectorAll('[data-move]').forEach(b=>{b.onpointerdown=ev=>{ev.preventDefault();playAttack(b.dataset.move);};b.onclick=ev=>{if(ev.detail===0)playAttack(b.dataset.move);};});
 function strike(a,b,type,dir){
  const superHit=type==='super';
- b.hp=Math.max(0,b.hp-moves[type].hurt);b.ki=clamp(b.ki+(superHit?28:20),0,100);
+ const blocked=b.guard&&!b.stun&&dir===-b.face&&type!=='sweep';
+ if(blocked){banner=b===p?'防禦！':'對手防禦！';bannerTime=.45;}
+ b.hp=Math.max(0,b.hp-(blocked?Math.ceil(moves[type].hurt*.25):moves[type].hurt));b.ki=clamp(b.ki+(superHit?28:20),0,100);
  if(!superHit)a.ki=clamp(a.ki+(type==='kick'?24:18),0,100);
- b.stun=superHit?.36:.22;b.move=null;b.x=clamp(b.x+dir*(superHit?48:23),43,917);freeze=superHit?.095:.05;
+ b.stun=blocked?.12:superHit?.36:.22;b.move=null;b.x=clamp(b.x+dir*(superHit?48:23),43,917);freeze=superHit?.095:.05;
  for(let i=0;i<(superHit?25:12);i++)sparks.push({x:b.x-dir*14,y:275-b.y,vx:(Math.random()-.5)*390,vy:(Math.random()-.7)*360,t:.35+Math.random()*.16,hot:superHit});
 }
 function advance(a,b,dt){
  if(!a.move)return;
  const m=a.move,d=moves[m.type];m.t+=dt;
+ if(m.type==='rush'&&m.t<d.wind) {
+  const limit=b.x-m.face*55;
+  const next=a.x+m.face*420*dt;
+  a.x=clamp(m.face>0?Math.min(next,Math.max(a.x,limit)):Math.max(next,Math.min(a.x,limit)),43,917);
+ }
  if(m.t>=d.wind&&!m.hit){
   m.hit=true;
   if(m.type==='super')shots.push({a,b,x:a.x+m.face*39,y:a.y,dir:m.face});
-  else if((b.x-a.x)*m.face>=0&&Math.abs(b.x-a.x)<=d.reach&&Math.abs(a.y-b.y)<74)strike(a,b,m.type,m.face);
+  else if((b.x-a.x)*m.face>=0&&Math.abs(b.x-a.x)<=d.reach&&Math.abs(a.y-b.y)<(m.type==='air'?115:74))strike(a,b,m.type,m.face);
  }
  if(m.t>=d.end)a.move=null;
 }
@@ -64,9 +79,10 @@ function update(dt){
   f.stun=Math.max(0,f.stun-dt);
   if(f.y>0||f.vy>0){f.y=Math.max(0,f.y+f.vy*dt);f.vy=f.y>0?f.vy-1040*dt:0;}
  }
+ const dx=horizontal();
+ p.guard=!p.move&&!p.stun&&!p.y&&dx*p.face<-.45;
  if(!p.move&&!p.stun){
-  const dx=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))||stickX;
-  if(Math.abs(dx)>.16)p.x+=dx*278*dt;
+  if(Math.abs(dx)>.16)p.x+=dx*(p.guard?155:278)*dt;
   if(!p.y&&(stickY<-.5||keys.has('w')||keys.has('arrowup')))p.vy=424;
  }
  const dist=Math.abs(e.x-p.x);
@@ -100,14 +116,16 @@ function limb(points,color,w){
 }
 function drawFighter(f,blue){
  const a=f.move,active=a&&a.t>=moves[a.type].wind-.03&&a.t<moves[a.type].wind+.15;
- const punch=active&&a.type==='punch', kick=active&&a.type==='kick', power=active&&a.type==='super';
+ const punch=active&&['punch','rush'].includes(a.type), kick=active&&['kick','sweep','air'].includes(a.type), power=active&&a.type==='super';
+ const kickY=a?.type==='sweep'?-27:a?.type==='air'?-92:-76;
  const walk=Math.sin(clock*12+f.x*.08)*4;
  ctx.save();ctx.translate(f.x,350-f.y);ctx.scale(a?.face||f.face,1);
  if(f.stun)ctx.rotate(-.15);
+ if(f.guard){ctx.strokeStyle=blue?'#8fffe8':'#ffc385';ctx.lineWidth=4;ctx.beginPath();ctx.ellipse(32,-79,18,40,0,-1.1,1.1);ctx.stroke();}
  const armor=blue?'#138d9e':'#ba405c', high=blue?'#72f0de':'#ff9974', dark=blue?'#164c66':'#612941';
  limb([[-10,-56],[-22,-29],[-34+walk,-5]],dark,17);
- limb([[11,-54],[kick?43:21,kick?-79:-29],[kick?87:31-walk,kick?-76:-5]],armor,19);
- limb([[kick?84:27-walk,kick?-76:-5],[kick?99:40-walk,kick?-76:-5]],high,10);
+ limb([[11,-54],[kick?43:21,kick?kickY-3:-29],[kick?87:31-walk,kick?kickY:-5]],armor,19);
+ limb([[kick?84:27-walk,kick?kickY:-5],[kick?99:40-walk,kick?kickY:-5]],high,10);
  limb([[-10,-101],[-29,-86],[-7,-83]],dark,15);
  ctx.beginPath();ctx.moveTo(-24,-113);ctx.lineTo(14,-114);ctx.lineTo(24,-93);ctx.lineTo(11,-56);ctx.lineTo(-18,-56);ctx.lineTo(-27,-91);ctx.closePath();ctx.fillStyle=f.stun?'#fff0b8':armor;ctx.fill();ctx.lineWidth=4;ctx.strokeStyle='#101729';ctx.stroke();
  rect(-15,-75,26,7,high);rect(-12,-139,30,27,'#cf9077');rect(13,-132,10,12,'#cf9077');rect(-17,-147,37,12,dark);rect(-16,-137,36,6,high);rect(11,-128,9,3,'#27213c');
